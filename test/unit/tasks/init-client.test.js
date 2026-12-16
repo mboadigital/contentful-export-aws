@@ -1,11 +1,18 @@
 import initClient from '../../../lib/tasks/init-client'
 
+import contentful from 'contentful'
 import contentfulManagement from 'contentful-management'
 import { logEmitter } from 'contentful-batch-libs/dist/logging'
 
 jest.mock('contentful-management', () => {
   return {
     createClient: jest.fn(() => 'cmaClient')
+  }
+})
+
+jest.mock('contentful', () => {
+  return {
+    createClient: jest.fn(() => 'cdaClient')
   }
 })
 
@@ -55,4 +62,21 @@ test('does create clients and passes custom logHandler', () => {
 
   expect(logEmitter.emit.mock.calls[0][0]).toBe('level')
   expect(logEmitter.emit.mock.calls[0][1]).toBe('logMessage')
+})
+
+test('creates a delivery client that keeps links unresolved', () => {
+  const client = initClient({
+    spaceId: 'spaceId',
+    environmentId: 'staging',
+    accessToken: 'managementToken',
+    deliveryToken: 'deliveryToken'
+  }, true)
+
+  expect(client).toBe('cdaClient')
+  expect(contentful.createClient).toHaveBeenCalledWith({
+    space: 'spaceId',
+    accessToken: 'deliveryToken',
+    environment: 'staging',
+    resolveLinks: false
+  })
 })

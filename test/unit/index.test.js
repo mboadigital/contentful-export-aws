@@ -1,9 +1,5 @@
 import { resolve } from 'path'
 
-import bfj from 'bfj'
-import fs from 'fs'
-import mkdirp from 'mkdirp'
-
 import {
   setupLogging,
   displayErrorLog,
@@ -13,6 +9,7 @@ import {
 import downloadAssets, { downloadAssetsMock } from '../../lib/tasks/download-assets'
 import getSpaceData from '../../lib/tasks/get-space-data'
 import initClient from '../../lib/tasks/init-client'
+import { createS3Client, uploadToS3 } from '../../lib/utils/s3'
 import runContentfulExport from '../../lib/index'
 
 jest.mock('../../lib/tasks/download-assets', () => {
@@ -75,12 +72,9 @@ jest.mock('contentful-batch-libs/dist/logging', () => ({
     throw multiError
   })
 }))
-jest.mock('fs', () => ({
-  access: jest.fn((path, cb) => cb())
-}))
-jest.mock('mkdirp', () => jest.fn((path, cb) => cb()))
-jest.mock('bfj', () => ({
-  write: jest.fn(() => Promise.resolve())
+jest.mock('../../lib/utils/s3', () => ({
+  createS3Client: jest.fn(() => 's3Client'),
+  uploadToS3: jest.fn(() => Promise.resolve())
 }))
 jest.spyOn(global.console, 'log')
 
@@ -89,9 +83,8 @@ afterEach(() => {
   getSpaceData.mockClear()
   setupLogging.mockClear()
   displayErrorLog.mockClear()
-  fs.access.mockClear()
-  mkdirp.mockClear()
-  bfj.write.mockClear()
+  createS3Client.mockClear()
+  uploadToS3.mockClear()
   writeErrorLogFile.mockClear()
   downloadAssets.mockClear()
   downloadAssetsMock.mockClear()
@@ -104,16 +97,14 @@ test('Runs Contentful Export with default config', () => {
     spaceId: 'someSpaceId',
     managementToken: 'someManagementToken'
   })
-    .then((returnedData) => {
+    .then(() => {
       expect(initClient.mock.calls).toHaveLength(1)
       expect(getSpaceData.mock.calls).toHaveLength(1)
       expect(setupLogging.mock.calls).toHaveLength(1)
       expect(downloadAssets.mock.calls).toHaveLength(1)
       expect(downloadAssetsMock.mock.calls).toHaveLength(0)
       expect(displayErrorLog.mock.calls).toHaveLength(1)
-      expect(fs.access.mock.calls).toHaveLength(1)
-      expect(mkdirp.mock.calls).toHaveLength(1)
-      expect(bfj.write.mock.calls).toHaveLength(1)
+      expect(uploadToS3.mock.calls).toHaveLength(1)
       expect(writeErrorLogFile.mock.calls).toHaveLength(0)
       const exportedTable = global.console.log.mock.calls.find((call) => call[0].match(/Exported entities/))
       expect(exportedTable).not.toBeUndefined()
@@ -134,16 +125,14 @@ test('Runs Contentful Export and downloads assets', () => {
     managementToken: 'someManagementToken',
     downloadAssets: true
   })
-    .then((returnedData) => {
+    .then(() => {
       expect(initClient.mock.calls).toHaveLength(1)
       expect(getSpaceData.mock.calls).toHaveLength(1)
       expect(setupLogging.mock.calls).toHaveLength(1)
       expect(downloadAssets.mock.calls).toHaveLength(1)
       expect(downloadAssetsMock.mock.calls).toHaveLength(1)
       expect(displayErrorLog.mock.calls).toHaveLength(1)
-      expect(fs.access.mock.calls).toHaveLength(1)
-      expect(mkdirp.mock.calls).toHaveLength(1)
-      expect(bfj.write.mock.calls).toHaveLength(1)
+      expect(uploadToS3.mock.calls).toHaveLength(1)
       expect(writeErrorLogFile.mock.calls).toHaveLength(0)
       const exportedTable = global.console.log.mock.calls.find((call) => call[0].match(/Exported entities/))
       expect(exportedTable).not.toBeUndefined()
@@ -179,9 +168,7 @@ test('Creates a valid and correct opts object', () => {
       expect(downloadAssets.mock.calls).toHaveLength(1)
       expect(downloadAssetsMock.mock.calls).toHaveLength(0)
       expect(displayErrorLog.mock.calls).toHaveLength(1)
-      expect(fs.access.mock.calls).toHaveLength(1)
-      expect(mkdirp.mock.calls).toHaveLength(1)
-      expect(bfj.write.mock.calls).toHaveLength(1)
+      expect(uploadToS3.mock.calls).toHaveLength(1)
       expect(writeErrorLogFile.mock.calls).toHaveLength(0)
       const exportedTable = global.console.log.mock.calls.find((call) => call[0].match(/Exported entities/))
       expect(exportedTable).not.toBeUndefined()
@@ -193,9 +180,56 @@ test('Creates a valid and correct opts object', () => {
     })
 })
 
+test('Uploads the export as JSON to the given bucket and folder', async () => {
+  const data = await runContentfulExport({
+    spaceId: 'someSpaceId',
+    managementToken: 'someManagementToken',
+    awsBucket: 'someBucket',
+    folderName: 'master/2026-12-16'
+  })
+
+  const [client, { Bucket, Key, Body }] = uploadToS3.mock.calls[0]
+  expect(client).toBe('s3Client')
+  expect(Bucket).toBe('someBucket')
+  expect(Key).toBe('master/2026-12-16/export.json')
+  expect(JSON.parse(Body)).toEqual(data)
+})
+
+test('Creates a CDA client only when a delivery token is given', async () => {
+  await runContentfulExport({
+    spaceId: 'someSpaceId',
+    managementToken: 'someManagementToken',
+    deliveryToken: 'someDeliveryToken'
+  })
+
+  expect(initClient.mock.calls).toHaveLength(2)
+  expect(initClient.mock.calls[1][1]).toBe(true)
+})
+
+test('Does not upload anything when saveFile is off', async () => {
+  await runContentfulExport({
+    spaceId: 'someSpaceId',
+    managementToken: 'someManagementToken',
+    saveFile: false
+  })
+
+  expect(uploadToS3.mock.calls).toHaveLength(0)
+})
+
+test('Fails when the upload to S3 fails', async () => {
+  uploadToS3.mockImplementationOnce(() => Promise.reject(new Error('AccessDenied')))
+
+  await expect(runContentfulExport({
+    errorLogFile: 'errorlogfile',
+    spaceId: 'someSpaceId',
+    managementToken: 'someManagementToken'
+  })).rejects.toThrow('Errors occured')
+  expect(writeErrorLogFile.mock.calls[0][1][0].error.message).toBe('AccessDenied')
+})
+
 test('Run Contentful export fails due to rejection', () => {
   const rejectError = new Error()
-  rejectError.request = {uri: 'erroruri'}
+  rejectError.request = { uri: 'erroruri' }
   getSpaceData.mockImplementation(() => Promise.reject(rejectError))
 
   return runContentfulExport({
@@ -213,9 +247,7 @@ test('Run Contentful export fails due to rejection', () => {
       expect(downloadAssets.mock.calls).toHaveLength(1)
       expect(downloadAssetsMock.mock.calls).toHaveLength(0)
       expect(displayErrorLog.mock.calls).toHaveLength(1)
-      expect(fs.access.mock.calls).toHaveLength(0)
-      expect(mkdirp.mock.calls).toHaveLength(0)
-      expect(bfj.write.mock.calls).toHaveLength(0)
+      expect(uploadToS3.mock.calls).toHaveLength(0)
       expect(writeErrorLogFile.mock.calls).toHaveLength(1)
     })
 })

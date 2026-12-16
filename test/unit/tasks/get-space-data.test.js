@@ -1,16 +1,17 @@
-import { times } from 'lodash/util'
+import { times } from 'lodash'
 
 import getSpaceData from '../../../lib/tasks/get-space-data'
 
 const maxAllowedLimit = 100
 const resultItemCount = 420
+const publishedItemCount = resultItemCount / 2
 
 function pagedResult (query, maxItems, mock = {}) {
-  const {skip, limit} = query
+  const { skip = 0, limit } = query
   const cnt = maxItems - skip > limit ? limit : maxItems - skip
   return {
     items: times(cnt, (n) => {
-      const id = n * skip + 1
+      const id = skip + n
       return Object.assign({
         sys: { id }
       }, mock)
@@ -33,6 +34,8 @@ const mockSpace = {}
 const mockEnvironment = {}
 
 const mockClient = {}
+
+const mockCdaClient = {}
 
 const getEditorInterface = jest.fn()
 
@@ -59,6 +62,12 @@ function setupMocks () {
   mockSpace.getRoles = jest.fn((query) => {
     return Promise.resolve(pagedResult(query, resultItemCount))
   })
+  mockCdaClient.getEntries = jest.fn((query) => {
+    return Promise.resolve(pagedResult(query, publishedItemCount))
+  })
+  mockCdaClient.getAssets = jest.fn((query) => {
+    return Promise.resolve(pagedResult(query, publishedItemCount))
+  })
   getEditorInterface.mockImplementation(() => Promise.resolve({}))
 }
 
@@ -78,6 +87,7 @@ afterEach(() => {
 test('Gets whole destination content', () => {
   return getSpaceData({
     client: mockClient,
+    cdaClient: mockCdaClient,
     spaceId: 'spaceid',
     maxAllowedLimit
   })
@@ -95,8 +105,8 @@ test('Gets whole destination content', () => {
       expect(mockSpace.getRoles.mock.calls).toHaveLength(Math.ceil(resultItemCount / maxAllowedLimit))
       expect(getEditorInterface.mock.calls).toHaveLength(resultItemCount)
       expect(response.data.contentTypes).toHaveLength(resultItemCount)
-      expect(response.data.entries).toHaveLength(resultItemCount / 2)
-      expect(response.data.assets).toHaveLength(resultItemCount / 2)
+      expect(response.data.entries).toHaveLength(resultItemCount)
+      expect(response.data.assets).toHaveLength(resultItemCount)
       expect(response.data.locales).toHaveLength(resultItemCount)
       expect(response.data.webhooks).toHaveLength(resultItemCount)
       expect(response.data.roles).toHaveLength(resultItemCount)
@@ -107,6 +117,7 @@ test('Gets whole destination content', () => {
 test('Gets whole destination content without content model', () => {
   return getSpaceData({
     client: mockClient,
+    cdaClient: mockCdaClient,
     spaceId: 'spaceid',
     maxAllowedLimit,
     skipContentModel: true
@@ -125,8 +136,8 @@ test('Gets whole destination content without content model', () => {
       expect(mockSpace.getRoles.mock.calls).toHaveLength(Math.ceil(resultItemCount / maxAllowedLimit))
       expect(getEditorInterface.mock.calls).toHaveLength(0)
       expect(response.data.contentTypes).toBeUndefined()
-      expect(response.data.entries).toHaveLength(resultItemCount / 2)
-      expect(response.data.assets).toHaveLength(resultItemCount / 2)
+      expect(response.data.entries).toHaveLength(resultItemCount)
+      expect(response.data.assets).toHaveLength(resultItemCount)
       expect(response.data.locales).toBeUndefined()
       expect(response.data.webhooks).toHaveLength(resultItemCount)
       expect(response.data.roles).toHaveLength(resultItemCount)
@@ -137,6 +148,7 @@ test('Gets whole destination content without content model', () => {
 test('Gets whole destination content without content', () => {
   return getSpaceData({
     client: mockClient,
+    cdaClient: mockCdaClient,
     spaceId: 'spaceid',
     maxAllowedLimit,
     skipContent: true
@@ -167,6 +179,7 @@ test('Gets whole destination content without content', () => {
 test('Gets whole destination content without webhooks', () => {
   return getSpaceData({
     client: mockClient,
+    cdaClient: mockCdaClient,
     spaceId: 'spaceid',
     maxAllowedLimit,
     skipWebhooks: true
@@ -185,8 +198,8 @@ test('Gets whole destination content without webhooks', () => {
       expect(mockSpace.getRoles.mock.calls).toHaveLength(Math.ceil(resultItemCount / maxAllowedLimit))
       expect(getEditorInterface.mock.calls).toHaveLength(resultItemCount)
       expect(response.data.contentTypes).toHaveLength(resultItemCount)
-      expect(response.data.entries).toHaveLength(resultItemCount / 2)
-      expect(response.data.assets).toHaveLength(resultItemCount / 2)
+      expect(response.data.entries).toHaveLength(resultItemCount)
+      expect(response.data.assets).toHaveLength(resultItemCount)
       expect(response.data.locales).toHaveLength(resultItemCount)
       expect(response.data.webhooks).toBeUndefined()
       expect(response.data.roles).toHaveLength(resultItemCount)
@@ -197,6 +210,7 @@ test('Gets whole destination content without webhooks', () => {
 test('Gets whole destination content without roles', () => {
   return getSpaceData({
     client: mockClient,
+    cdaClient: mockCdaClient,
     spaceId: 'spaceid',
     maxAllowedLimit,
     skipRoles: true
@@ -215,8 +229,8 @@ test('Gets whole destination content without roles', () => {
       expect(mockSpace.getRoles.mock.calls).toHaveLength(0)
       expect(getEditorInterface.mock.calls).toHaveLength(resultItemCount)
       expect(response.data.contentTypes.length).toBe(resultItemCount)
-      expect(response.data.entries).toHaveLength(resultItemCount / 2)
-      expect(response.data.assets).toHaveLength(resultItemCount / 2)
+      expect(response.data.entries).toHaveLength(resultItemCount)
+      expect(response.data.assets).toHaveLength(resultItemCount)
       expect(response.data.locales).toHaveLength(resultItemCount)
       expect(response.data.webhooks).toHaveLength(resultItemCount)
       expect(response.data.roles).toBeUndefined()
@@ -224,74 +238,68 @@ test('Gets whole destination content without roles', () => {
     })
 })
 
-test('Gets whole destination content with drafts', () => {
+test('Exports the published version of published content and the latest version of the rest', () => {
+  mockCdaClient.getEntries.mockImplementation(() => Promise.resolve({
+    items: [{ sys: { id: 'published' }, fields: 'cda' }, { sys: { id: 'changed' }, fields: 'cda' }],
+    total: 2
+  }))
+  mockEnvironment.getEntries.mockImplementation(() => Promise.resolve({
+    items: [
+      { sys: { id: 'published', publishedVersion: 4 }, fields: 'cma' },
+      { sys: { id: 'changed', publishedVersion: 4 }, fields: 'cma' },
+      { sys: { id: 'draft' }, fields: 'cma' },
+      { sys: { id: 'archived', archivedVersion: 4 }, fields: 'cma' }
+    ],
+    total: 4
+  }))
+
   return getSpaceData({
     client: mockClient,
+    cdaClient: mockCdaClient,
     spaceId: 'spaceid',
-    maxAllowedLimit,
-    includeDrafts: true
+    skipContentModel: true
   })
-    .run({
-      data: {}
-    })
+    .run({ data: {} })
     .then((response) => {
-      expect(mockClient.getSpace.mock.calls).toHaveLength(1)
-      expect(mockSpace.getEnvironment.mock.calls).toHaveLength(1)
-      expect(mockEnvironment.getContentTypes.mock.calls).toHaveLength(Math.ceil(resultItemCount / maxAllowedLimit))
-      expect(mockEnvironment.getEntries.mock.calls).toHaveLength(Math.ceil(resultItemCount / maxAllowedLimit))
-      expect(mockEnvironment.getAssets.mock.calls).toHaveLength(Math.ceil(resultItemCount / maxAllowedLimit))
-      expect(mockEnvironment.getLocales.mock.calls).toHaveLength(Math.ceil(resultItemCount / maxAllowedLimit))
-      expect(mockSpace.getWebhooks.mock.calls).toHaveLength(Math.ceil(resultItemCount / maxAllowedLimit))
-      expect(mockSpace.getRoles.mock.calls).toHaveLength(Math.ceil(resultItemCount / maxAllowedLimit))
-      expect(getEditorInterface.mock.calls).toHaveLength(resultItemCount)
-      expect(response.data.contentTypes).toHaveLength(resultItemCount)
-      expect(response.data.entries).toHaveLength(resultItemCount)
-      expect(response.data.assets).toHaveLength(resultItemCount)
-      expect(response.data.locales).toHaveLength(resultItemCount)
-      expect(response.data.webhooks).toHaveLength(resultItemCount)
-      expect(response.data.roles).toHaveLength(resultItemCount)
-      expect(response.data.editorInterfaces).toHaveLength(resultItemCount)
+      expect(mockCdaClient.getEntries.mock.calls[0][0]).toMatchObject({ include: 0, locale: '*' })
+      expect(mockCdaClient.getAssets.mock.calls[0][0]).toMatchObject({ locale: '*' })
+      expect(response.data.entries).toEqual([
+        { sys: { id: 'published', publishedVersion: 1 }, fields: 'cda' },
+        { sys: { id: 'changed', publishedVersion: 1 }, fields: 'cda' },
+        { sys: { id: 'draft' }, fields: 'cma' },
+        { sys: { id: 'archived', archivedVersion: 4 }, fields: 'cma' }
+      ])
     })
 })
 
-test('Gets whole destination content with archived entries', () => {
+test('Gets all roles with the cursor pagination', () => {
+  const pages = {
+    first: { items: [{ sys: { id: 'r1' } }], pages: { next: '/spaces/spaceid/roles?limit=1&pageNext=a%2Fb%3D' } },
+    'a/b=': { items: [{ sys: { id: 'r2' } }], pages: {} }
+  }
+  mockSpace.getRoles.mockImplementation(({ pageNext = 'first' }) => Promise.resolve(pages[pageNext]))
+
   return getSpaceData({
     client: mockClient,
+    cdaClient: mockCdaClient,
     spaceId: 'spaceid',
-    maxAllowedLimit,
-    includeDrafts: true,
-    includeArchived: true
+    skipContent: true,
+    skipContentModel: true
   })
-    .run({
-      data: {}
-    })
+    .run({ data: {} })
     .then((response) => {
-      expect(mockClient.getSpace.mock.calls).toHaveLength(1)
-      expect(mockSpace.getEnvironment.mock.calls).toHaveLength(1)
-      expect(mockEnvironment.getContentTypes.mock.calls).toHaveLength(Math.ceil(resultItemCount / maxAllowedLimit))
-      expect(mockEnvironment.getEntries.mock.calls).toHaveLength(Math.ceil(resultItemCount / maxAllowedLimit))
-      expect(mockEnvironment.getAssets.mock.calls).toHaveLength(Math.ceil(resultItemCount / maxAllowedLimit))
-      expect(mockEnvironment.getLocales.mock.calls).toHaveLength(Math.ceil(resultItemCount / maxAllowedLimit))
-      expect(mockSpace.getWebhooks.mock.calls).toHaveLength(Math.ceil(resultItemCount / maxAllowedLimit))
-      expect(mockSpace.getRoles.mock.calls).toHaveLength(Math.ceil(resultItemCount / maxAllowedLimit))
-      expect(getEditorInterface.mock.calls).toHaveLength(resultItemCount)
-      expect(response.data.contentTypes).toHaveLength(resultItemCount)
-      expect(response.data.entries).toHaveLength(resultItemCount)
-      expect(response.data.assets).toHaveLength(resultItemCount)
-      expect(response.data.locales).toHaveLength(resultItemCount)
-      expect(response.data.webhooks).toHaveLength(resultItemCount)
-      expect(response.data.roles).toHaveLength(resultItemCount)
-      expect(response.data.editorInterfaces).toHaveLength(resultItemCount)
+      expect(mockSpace.getRoles.mock.calls).toHaveLength(2)
+      expect(response.data.roles.map((role) => role.sys.id)).toEqual(['r1', 'r2'])
     })
 })
 
 test('Skips webhooks & roles for non-master environments', () => {
   return getSpaceData({
     client: mockClient,
+    cdaClient: mockCdaClient,
     spaceId: 'spaceid',
     environmentId: 'staging',
-    maxAllowedLimit,
-    includeDrafts: true
+    maxAllowedLimit
   })
     .run({
       data: {}
@@ -321,6 +329,7 @@ test('Gets whole destination content and detects missing editor interfaces', () 
 
   return getSpaceData({
     client: mockClient,
+    cdaClient: mockCdaClient,
     spaceId: 'spaceid',
     maxAllowedLimit,
     skipContent: true,
@@ -348,6 +357,7 @@ test('Skips editor interfaces since no content types are found', () => {
 
   return getSpaceData({
     client: mockClient,
+    cdaClient: mockCdaClient,
     spaceId: 'spaceid',
     maxAllowedLimit,
     skipContent: true,
@@ -370,6 +380,7 @@ test('Skips editor interfaces since no content types are found', () => {
 test('Loads 1000 items per page by default', () => {
   return getSpaceData({
     client: mockClient,
+    cdaClient: mockCdaClient,
     spaceId: 'spaceid',
     skipContent: true,
     skipWebhooks: true,

@@ -1,7 +1,6 @@
 import { resolve } from 'path'
 
 import moment from 'moment'
-import HttpsProxyAgent from 'https-proxy-agent'
 
 import parseOptions from '../../lib/parseOptions'
 
@@ -84,36 +83,19 @@ test('parseOption throws with invalid proxy', () => {
   })).toThrow('Please provide the proxy config in the following format:\nhost:port or user:password@host:port')
 })
 
-test('parseOption accepts proxy config as string', () => {
+test.each([
+  ['localhost:1234', 'http://localhost:1234/'],
+  ['foo:bar@localhost:1234', 'http://foo:bar@localhost:1234/'],
+  ['https://localhost:1234', 'https://localhost:1234/']
+])('parseOption accepts proxy config as string: %s', (proxy, expected) => {
   const options = parseOptions({
     spaceId,
     managementToken,
-    proxy: 'localhost:1234'
+    proxy
   })
   expect(options).not.toHaveProperty('proxy')
-  expect(JSON.stringify(options.httpsAgent.constructor)).toEqual(JSON.stringify(HttpsProxyAgent))
-  expect(options.httpsAgent.options.host).toBe('localhost')
-  expect(options.httpsAgent.options.port).toBe(1234)
-  expect(options.httpsAgent.options).not.toHaveProperty('auth')
+  expect(options.httpsAgent.proxy.href).toBe(expected)
 })
-
-test.skip('parseOption accepts proxy config as object', () => {
-  const options = parseOptions({
-    spaceId,
-    managementToken,
-    proxy: {
-      host: 'localhost',
-      port: 1234,
-      user: 'foo',
-      password: 'bar'
-    }
-  })
-  expect(options).not.toHaveProperty('proxy')
-  expect(JSON.stringify(options.httpsAgent.constructor)).toEqual(JSON.stringify(HttpsProxyAgent))
-  expect(options.httpsAgent.options.host).toBe('localhost')
-  expect(options.httpsAgent.options.port).toBe(1234)
-  expect(options.httpsAgent.options).not.toHaveProperty('auth')
-}, 'broken')
 
 test('parseOptions parses queryEntries option', () => {
   const options = parseOptions({

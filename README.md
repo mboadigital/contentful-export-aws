@@ -2,41 +2,66 @@
 
 This is a fork of the Contentful Export Tool to write the Contentful backup to AWS S3 instead of a local file system.
 
-## Usage
+Requires Node.js 22 or later.
+
+## Installation
+
+Install a tagged version, so that a change on `master` never reaches a backup by itself:
 
 ```sh
-$ npm install @ewarren/contentful-export-aws
+npm install "contentful-export@git+https://github.com/mboadigital/contentful-export-aws.git#v8.0.0"
 ```
+
+Use `v8.0.0` or later. The tags up to `v7.7.0` were inherited from the original project and do not write to S3.
+
+## Usage
 
 ```js
 const contentfulExport = require('contentful-export')
 
 const options = {
   spaceId: '<space_id>',
+  environmentId: 'master',
   managementToken: '<content_management_api_key>',
-  awsAccessKey: '<aws_access_key',
+  deliveryToken: '<content_delivery_api_key>',
+  awsAccessKey: '<aws_access_key>',
   awsSecret: '<aws_secret>',
-  awsRegion: 'us-east-1|<aws_region>',
+  awsRegion: 'ap-southeast-2',
   awsBucket: '<aws_bucket>',
-  ...
-};
+  folderName: 'master/2026-12-16',
+  downloadAssets: true
+}
 
-(async function() {
-  await contentfulExport(options);
-
-  console.log('Completed export');
-})();
+await contentfulExport(options)
 ```
+
+| Option | Description |
+|---|---|
+| `deliveryToken` | Required to export entries. Published content is read from the Delivery API, so an entry with unpublished changes is saved in its published version. Drafts and archived content come from the Management API and are always included. |
+| `awsAccessKey`, `awsSecret` | AWS keys. Without them, the AWS SDK uses its default credentials (Lambda role, environment variables, profile). |
+| `awsRegion` | Region of the bucket. Default: `us-east-1`. |
+| `awsBucket` | Destination bucket. |
+| `folderName` | Destination folder in the bucket. Default: the current date. |
+
+The export writes:
+
+- `<folderName>/export.json`: all the data
+- `<folderName>/assets/<asset url without protocol>`: the asset files, with `downloadAssets: true`
+
+An asset that cannot be downloaded is counted in the "Errors" line of the summary. It does not stop the export.
+
+## Development
+
+```sh
+npm test                   # lint, build and unit tests
+npm run test:integration   # real export, needs EXPORT_SPACE_ID, MANAGEMENT_TOKEN, DELIVERY_TOKEN and AWS_* in .env
+```
+
+`dist/` is committed because the package is installed from git: run `npm run build` before committing a change in `lib/`.
 
 # Contentful export tool (Original README)
 
-[![npm](https://img.shields.io/npm/v/contentful-export.svg)](https://www.npmjs.com/package/contentful-export)
-[![Build Status](https://travis-ci.org/contentful/contentful-export.svg?branch=master)](https://travis-ci.org/contentful/contentful-export)
-[![codecov](https://codecov.io/gh/contentful/contentful-export/branch/master/graph/badge.svg)](https://codecov.io/gh/contentful/contentful-export)
-[![Dependency Status](https://img.shields.io/david/contentful/contentful-export.svg)](https://david-dm.org/contentful/contentful-export)
-[![devDependency Status](https://img.shields.io/david/dev/contentful/contentful-import.svg)](https://david-dm.org/contentful/contentful-export#info=devDependencies)
 
-[![semantic-release](https://img.shields.io/badge/%20%20%F0%9F%93%A6%F0%9F%9A%80-semantic--release-e10079.svg)](https://github.com/semantic-release/semantic-release) [![js-standard-style](https://img.shields.io/badge/code%20style-standard-brightgreen.svg)](http://standardjs.com/)
 
 [Contentful](https://www.contentful.com) provides a content infrastructure for digital teams to power content in websites, apps, and devices. Unlike a CMS, Contentful was built to integrate with the modern software stack. It offers a central hub for structured content, powerful management and delivery APIs, and a customizable web app that enable developers and content creators to ship digital products faster.
 

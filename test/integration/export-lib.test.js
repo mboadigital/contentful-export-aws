@@ -4,22 +4,27 @@ jest.setTimeout(1000 * 60 * 10)
 
 const spaceId = process.env.EXPORT_SPACE_ID
 const managementToken = process.env.MANAGEMENT_TOKEN
+const deliveryToken = process.env.DELIVERY_TOKEN
 const awsAccessKey = process.env.AWS_ACCESS_KEY
 const awsSecret = process.env.AWS_SECRET
+const awsRegion = process.env.AWS_REGION
 const awsBucket = process.env.AWS_BUCKET
 
 test('It should export space when used as a library', () => {
   return runContentfulExport({
     spaceId,
     managementToken,
+    deliveryToken,
     awsAccessKey,
     awsSecret,
+    awsRegion,
     awsBucket,
+    folderName: `integration-test/${Date.now()}`,
     downloadAssets: true,
     saveFile: true
   })
     .catch((multierror) => {
-      const errors = multierror.errors.filter((error) => error.hasOwnProperty('error'))
+      const errors = multierror.errors.filter((error) => Object.hasOwn(error, 'error'))
       expect(errors).toHaveLength(0)
     })
     .then((content) => {
@@ -33,29 +38,3 @@ test('It should export space when used as a library', () => {
       expect(content.roles.length).toBeTruthy()
     })
 })
-
-// test('It should export environment when used as a library', () => {
-//   return runContentfulExport({
-//     spaceId,
-//     managementToken,
-//     awsAccessKey,
-//     awsSecret,
-//     awsBucket,
-//     environmentId: 'master',
-//     saveFile: true
-//   })
-//     .catch((multierror) => {
-//       const errors = multierror.errors.filter((error) => error.hasOwnProperty('error'))
-//       expect(errors).toHaveLength(0)
-//     })
-//     .then((content) => {
-//       expect(content).toBeTruthy()
-//       expect(content.contentTypes).toHaveLength(2)
-//       expect(content.editorInterfaces).toHaveLength(2)
-//       expect(content.entries).toHaveLength(4)
-//       expect(content.assets).toHaveLength(4)
-//       expect(content.locales).toHaveLength(1)
-//       expect(content).not.toHaveProperty('webhooks')
-//       expect(content).not.toHaveProperty('roles')
-//     })
-// })

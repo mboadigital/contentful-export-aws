@@ -1,91 +1,72 @@
-import { tmpdir } from 'os'
-import { resolve } from 'path'
-
-import nock from 'nock'
-import fs from 'fs-extra'
+import { text } from 'stream/consumers'
 
 import downloadAssets from '../../../lib/tasks/download-assets'
+import { uploadToS3 } from '../../../lib/utils/s3'
 
-const tmpDirectory = resolve(tmpdir(), 'contentful-import-test')
+const uploads = {}
 
-nock('https://images.contentful.com')
-  .get('/kq9lln4hyr8s/2MTd2wBirYikEYkIIc0YSw/7aa4c06f3054996e45bb3f13964cb254/rocka-nutrition.png')
-  .times(2)
-  .reply(200)
+jest.mock('../../../lib/utils/s3', () => ({
+  createS3Client: jest.fn(() => 's3Client'),
+  uploadToS3: jest.fn()
+}))
 
-nock('https://images.contentful.com')
-  .get('/does-not-exist.png')
-  .reply(404)
+const asset = (id, file) => ({ sys: { id }, fields: file ? { file } : {} })
+const options = { awsBucket: 'bucket', folderName: 'master/2026-12-16' }
 
-beforeAll(() => {
-  fs.mkdirsSync(tmpDirectory)
+beforeEach(() => {
+  Object.keys(uploads).forEach((key) => delete uploads[key])
+  uploadToS3.mockReset()
+  uploadToS3.mockImplementation(async (client, { Bucket, Key, Body }) => {
+    uploads[`${Bucket}/${Key}`] = await text(Body)
+  })
+  jest.spyOn(global, 'fetch').mockImplementation(async (url) => {
+    return url.includes('does-not-exist') ? new Response('Not found page', { status: 404 }) : new Response(`content of ${url}`)
+  })
 })
 
-afterAll(() => {
-  fs.removeSync(tmpDirectory)
+afterEach(() => {
+  global.fetch.mockRestore()
 })
 
-test('Downloads assets and properly counts failed attempts', () => {
-  const task = downloadAssets({
-    exportDir: tmpDirectory
-  })
-  const output = jest.fn()
-  const taskProxy = new Proxy({}, {
-    set: (obj, prop, value) => {
-      if (prop === 'output') {
-        output(value)
-        return value
-      }
-      throw new Error(`It should not access task property ${prop} (value: ${value})`)
-    }
-  })
+test('Uploads every locale of the assets and counts failed attempts', async () => {
+  const task = {}
   const ctx = {
     data: {
       assets: [
-        {
-          sys: {
-            id: 'existing asset'
-          },
-          fields: {
-            file: {
-              'en-US': {
-                url: '//images.contentful.com/kq9lln4hyr8s/2MTd2wBirYikEYkIIc0YSw/7aa4c06f3054996e45bb3f13964cb254/rocka-nutrition.png'
-              },
-              'de-DE': {
-                upload: '//images.contentful.com/kq9lln4hyr8s/2MTd2wBirYikEYkIIc0YSw/7aa4c06f3054996e45bb3f13964cb254/rocka-nutrition.png'
-              }
-            }
-          }
-        },
-        {
-          sys: {
-            id: 'non-existing asset'
-          },
-          fields: {
-            file: {
-              'en-US': {
-                url: '//images.contentful.com/does-not-exist.png'
-              }
-            }
-          }
-        },
-        {
-          sys: {
-            id: 'corrupt asset'
-          },
-          fields: {}
-        }
+        asset('existing asset', {
+          'en-US': { url: '//images.ctfassets.net/space/id/hash/rocka%20nutrition.png' },
+          'de-DE': { upload: 'https://images.ctfassets.net/space/id/hash/de.png' }
+        }),
+        asset('non-existing asset', { 'en-US': { url: '//images.ctfassets.net/does-not-exist.png' } }),
+        asset('corrupt asset')
       ]
     }
   }
 
-  return task(ctx, taskProxy)
-    .then(() => {
-      expect(ctx.assetDownloads).toEqual({
-        successCount: 2,
-        warningCount: 1,
-        errorCount: 1
-      })
-      expect(output.mock.calls).toHaveLength(4)
-    })
+  await downloadAssets(options)(ctx, task)
+
+  expect(ctx.assetDownloads).toEqual({ successCount: 2, warningCount: 1, errorCount: 1 })
+  // The keys are the ones contentful-import reads; the 404 page must not be stored as the asset
+  expect(uploads).toEqual({
+    'bucket/master/2026-12-16/assets/images.ctfassets.net/space/id/hash/rocka%20nutrition.png': 'content of https://images.ctfassets.net/space/id/hash/rocka%20nutrition.png',
+    'bucket/master/2026-12-16/assets/images.ctfassets.net/space/id/hash/de.png': 'content of https://images.ctfassets.net/space/id/hash/de.png'
+  })
+})
+
+test('Counts an error when the upload or the download fails', async () => {
+  uploadToS3.mockImplementationOnce(() => Promise.reject(new Error('AccessDenied')))
+  global.fetch.mockImplementationOnce(() => Promise.reject(new Error('ECONNRESET')))
+  const ctx = {
+    data: {
+      assets: [
+        asset('a', { 'en-US': { url: '//images.ctfassets.net/a.png' } }),
+        asset('b', { 'en-US': { url: '//images.ctfassets.net/b.png' } }),
+        asset('c', { 'en-US': { url: '//images.ctfassets.net/c.png' } })
+      ]
+    }
+  }
+
+  await downloadAssets(options)(ctx, {})
+
+  expect(ctx.assetDownloads).toEqual({ successCount: 1, warningCount: 0, errorCount: 2 })
 })

@@ -1,95 +1,57 @@
-'use strict';
+"use strict";
 
 Object.defineProperty(exports, "__esModule", {
   value: true
 });
 exports.default = downloadAssets;
+var _stream = require("stream");
+var _bluebird = _interopRequireDefault(require("bluebird"));
+var _figures = _interopRequireDefault(require("figures"));
+var _getEntityName = require("contentful-batch-libs/dist/get-entity-name");
+var _s = require("../utils/s3");
+function _interopRequireDefault(e) { return e && e.__esModule ? e : { default: e }; }
+async function downloadAsset(url, s3Client, {
+  awsBucket,
+  folderName
+}) {
+  // The S3 key is the asset url without protocol. contentful-import builds the same key to restore the file.
+  const localFile = url.split('//').pop();
 
-var _bluebird = require('bluebird');
-
-var _bluebird2 = _interopRequireDefault(_bluebird);
-
-var _figures = require('figures');
-
-var _figures2 = _interopRequireDefault(_figures);
-
-var _awsSdk = require('aws-sdk');
-
-var _awsSdk2 = _interopRequireDefault(_awsSdk);
-
-var _request = require('request');
-
-var _request2 = _interopRequireDefault(_request);
-
-var _getEntityName = require('contentful-batch-libs/dist/get-entity-name');
-
-var _getEntityName2 = _interopRequireDefault(_getEntityName);
-
-function _interopRequireDefault(obj) { return obj && obj.__esModule ? obj : { default: obj }; }
-
-function downloadAsset(url, config) {
-  return new _bluebird2.default(function (resolve, reject) {
-    // build local file path from the url for the download
-    var urlParts = url.split('//');
-
-    var localFile = urlParts[urlParts.length - 1];
-
-    // handle urls without protocol
-    if (url.startsWith('//')) {
-      url = 'https:' + url;
-    }
-
-    const Bucket = config.awsBucket;
-    const Key = `${config.folderName}/assets/${localFile}`;
-
-    _awsSdk2.default.config.update({
-      accessKeyId: config.awsAccessKey,
-      secretAccessKey: config.awsSecret
-    });
-
-    const s3 = new _awsSdk2.default.S3({
-      apiVersion: '2006-03-01',
-      region: config.awsRegion || 'us-east-1'
-    });
-
-    // download asset
-    var assetRequest = _request2.default.get(url);
-    assetRequest.on('response', response => {
-      // handle error response
-      if (response.statusCode >= 400) {
-        reject(new Error('error response status: ' + response.statusCode));
-      }
-
-      s3.upload({ Bucket, Key, Body: response }).promise().then(() => resolve(localFile)).catch(reject);
-    });
-
-    // handle request errors
-    assetRequest.on('error', error => {
-      reject(error);
-    });
+  // handle urls without protocol
+  if (url.startsWith('//')) {
+    url = 'https:' + url;
+  }
+  const response = await fetch(url);
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new Error('error response status: ' + response.status);
+  }
+  await (0, _s.uploadToS3)(s3Client, {
+    Bucket: awsBucket,
+    Key: `${folderName}/assets/${localFile}`,
+    Body: _stream.Readable.fromWeb(response.body)
   });
 }
-
 function downloadAssets(options) {
   return (ctx, task) => {
     let successCount = 0;
     let warningCount = 0;
     let errorCount = 0;
-
-    return _bluebird2.default.map(ctx.data.assets, asset => {
+    const s3Client = (0, _s.createS3Client)(options);
+    return _bluebird.default.map(ctx.data.assets, asset => {
       if (!asset.fields.file) {
-        task.output = `${_figures2.default.warning} asset ${(0, _getEntityName2.default)(asset)} has no file(s)`;
+        task.output = `${_figures.default.warning} asset ${(0, _getEntityName.getEntityName)(asset)} has no file(s)`;
         warningCount++;
         return;
       }
       const locales = Object.keys(asset.fields.file);
-      return _bluebird2.default.mapSeries(locales, locale => {
+      return _bluebird.default.mapSeries(locales, locale => {
         const url = asset.fields.file[locale].url || asset.fields.file[locale].upload;
-        return downloadAsset(url, options).then(downLoadedFile => {
-          task.output = `${_figures2.default.tick} downloaded ${(0, _getEntityName2.default)(downLoadedFile)} (${url})`;
+        return downloadAsset(url, s3Client, options).then(() => {
+          task.output = `${_figures.default.tick} downloaded ${(0, _getEntityName.getEntityName)(asset)} (${url})`;
           successCount++;
         }).catch(error => {
-          task.output = `${_figures2.default.cross} error downloading ${url}: ${error.message}`;
+          task.output = `${_figures.default.cross} error downloading ${url}: ${error.message}`;
           errorCount++;
         });
       });
@@ -104,4 +66,4 @@ function downloadAssets(options) {
     });
   };
 }
-module.exports = exports['default'];
+module.exports = exports.default;

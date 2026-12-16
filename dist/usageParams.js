@@ -1,12 +1,12 @@
-'use strict';
+"use strict";
 
 Object.defineProperty(exports, "__esModule", {
   value: true
 });
+exports.default = void 0;
 const yargs = require('yargs');
 const packageFile = require('../package');
-
-exports.default = yargs.version(packageFile.version || 'Version only available on installed package').usage('Usage: $0 [options]').option('space-id', {
+var _default = exports.default = yargs.version(packageFile.version || 'Version only available on installed package').usage('Usage: $0 [options]').option('space-id', {
   describe: 'ID of Space with source data',
   type: 'string',
   demand: true
@@ -88,4 +88,4 @@ exports.default = yargs.version(packageFile.version || 'Version only available o
   type: 'boolean',
   default: false
 }).config('config', 'An optional configuration JSON file containing all the options for a single run').argv;
-module.exports = exports['default'];
+module.exports = exports.default;

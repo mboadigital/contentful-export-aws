@@ -1,10 +1,10 @@
 {
   "name": "@mboadigital/contentful-export",
-  "version": "1.0.0",
-  "description": "this tool allows you to export a space to a JSON dump",
+  "version": "8.0.0",
+  "description": "Exports a Contentful space (published and draft content, assets) to AWS S3",
   "main": "dist/index.js",
   "engines": {
-    "node": ">=6"
+    "node": ">=22"
   },
   "bin": {
     "contentful-export": "./bin/contentful-export"
@@ -12,23 +12,18 @@
   "scripts": {
     "build": "npm run clean && babel lib --out-dir dist",
     "build:watch": "babel lib --out-dir dist --watch",
-    "clean": "rimraf dist && rimraf coverage",
-    "lint": "eslint lib bin/* test",
-    "pretest": "npm run lint && npm run build && rimraf ./test/integration/tmp",
-    "test": "npm run test:unit && npm run test:integration",
-    "test:unit": "jest --testPathPattern=test/unit --coverage",
-    "test:unit:debug": "node --inspect-brk ./node_modules/.bin/jest --runInBand --watch --testPathPattern=test/unit",
-    "test:unit:watch": "npm run test:unit -- --watch",
-    "test:integration": "npm run build && jest --testPathPattern=test/integration",
-    "test:integration:debug": "node --inspect-brk ./node_modules/.bin/jest --runInBand --watch --testPathPattern=test/integration",
-    "test:integration:watch": "npm run test:integration -- --watch",
-    "semantic-release": "semantic-release",
-    "prepublishOnly": "npm run build",
-    "postpublish": "npm run clean"
+    "clean": "rimraf dist coverage",
+    "lint": "eslint lib bin/contentful-export test",
+    "pretest": "npm run lint && npm run build",
+    "test": "npm run test:unit",
+    "test:unit": "jest --testPathPatterns=test/unit --coverage",
+    "test:unit:watch": "jest --testPathPatterns=test/unit --watch",
+    "test:integration": "npm run build && jest --testPathPatterns=test/integration",
+    "prepublishOnly": "npm run build"
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/contentful/contentful-export.git"
+    "url": "https://github.com/mboadigital/contentful-export-aws.git"
   },
   "keywords": [
     "contentful",
@@ -37,68 +32,43 @@
   "author": "Contentful <opensource@contentful.com>",
   "license": "MIT",
   "bugs": {
-    "url": "https://github.com/contentful/contentful-export/issues"
+    "url": "https://github.com/mboadigital/contentful-export-aws/issues"
   },
   "dependencies": {
-    "aws-sdk": "^2.535.0",
-    "bfj": "^6.1.1",
-    "bluebird": "^3.3.3",
-    "cli-table3": "^0.5.1",
-    "contentful": "^9.1.4",
-    "contentful-batch-libs": "^9.0.0",
-    "contentful-management": "^5.11.0",
-    "echo-cli": "^1.0.8",
-    "figures": "^2.0.0",
-    "fs-extra": "^7.0.0",
-    "listr": "^0.14.1",
-    "listr-update-renderer": "^0.4.0",
-    "listr-verbose-renderer": "^0.4.0",
-    "lodash": "^4.17.10",
-    "mkdirp": "^0.5.1",
-    "moment": "^2.22.2",
-    "request": "^2.87.0",
-    "yargs": "^12.0.1"
+    "@aws-sdk/client-s3": "^3.1191.0",
+    "@aws-sdk/lib-storage": "^3.1191.0",
+    "bluebird": "^3.7.2",
+    "cli-table3": "^0.6.5",
+    "contentful": "^9.3.7",
+    "contentful-batch-libs": "^12.0.2",
+    "contentful-management": "^10.46.4",
+    "figures": "^3.2.0",
+    "https-proxy-agent": "^7.0.6",
+    "listr": "^0.14.3",
+    "listr-update-renderer": "^0.5.0",
+    "listr-verbose-renderer": "^0.6.0",
+    "lodash": "^4.18.1",
+    "moment": "^2.30.1",
+    "yargs": "^17.7.3"
   },
   "devDependencies": {
-    "babel-cli": "^6.24.0",
-    "babel-core": "^6.26.3",
-    "babel-eslint": "^8.2.3",
-    "babel-jest": "^23.4.2",
-    "babel-plugin-add-module-exports": "^0.2.1",
-    "babel-plugin-transform-object-rest-spread": "^6.23.0",
-    "babel-preset-env": "^1.7.0",
-    "babel-template": "^6.23.0",
-    "babel-types": "^6.23.0",
-    "codecov": "^3.0.2",
-    "cz-conventional-changelog": "^2.0.0",
-    "dotenv": "^8.1.0",
-    "eslint": "^5.2.0",
-    "eslint-config-standard": "^11.0.0",
-    "eslint-plugin-import": "^2.12.0",
-    "eslint-plugin-jest": "^21.17.0",
-    "eslint-plugin-node": "^7.0.1",
-    "eslint-plugin-promise": "^3.8.0",
-    "eslint-plugin-standard": "^3.1.0",
-    "https-proxy-agent": "^2.2.1",
-    "jest": "^23.4.2",
-    "nixt": "^0.5.0",
-    "nock": "^9.4.3",
-    "opener": "^1.4.1",
-    "rimraf": "^2.5.0",
-    "semantic-release": "^15.9.1",
-    "travis-deploy-once": "^5.0.0"
+    "@babel/cli": "^7.28.0",
+    "@babel/core": "^7.28.0",
+    "@babel/preset-env": "^7.28.0",
+    "@eslint/js": "^10.0.0",
+    "babel-jest": "^30.5.2",
+    "babel-plugin-add-module-exports": "^1.0.4",
+    "dotenv": "^17.0.0",
+    "eslint": "^10.17.0",
+    "globals": "^17.0.0",
+    "jest": "^30.5.2",
+    "rimraf": "^6.0.0"
   },
   "files": [
     "bin",
     "dist",
-    "example-config.json",
-    "index.js"
+    "example-config.json"
   ],
-  "config": {
-    "commitizen": {
-      "path": "./node_modules/cz-conventional-changelog"
-    }
-  },
   "jest": {
     "setupFiles": [
       "dotenv/config"
@@ -110,5 +80,9 @@
     "coveragePathIgnorePatterns": [
       "usageParams.js"
     ]
+  },
+  "overrides": {
+    "glob": "^15.0.5",
+    "minimatch": "^11.0.13"
   }
 }
